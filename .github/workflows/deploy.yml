@@ -49,13 +49,13 @@ jobs:
     needs: verify
     if: github.ref == 'refs/heads/main'
     env:
-      PROJECT_ID: ${{ secrets.GCP_PROJECT_ID || secrets.GCP_PROJECT || secrets.PROJECT_ID || 'gen-lang-client-0295924868' }}
-      GAR_LOCATION: ${{ secrets.GCP_GAR_LOCATION || secrets.GAR_LOCATION || 'us-central1-docker.pkg.dev' }}
-      REGION: ${{ secrets.GCP_REGION || 'asia-southeast1' }}
+      PROJECT_ID: ${{ secrets.GCP_PROJECT_ID || secrets.GCP_PROJECT || secrets.PROJECT_ID || vars.GCP_PROJECT_ID }}
+      GAR_LOCATION: ${{ secrets.GCP_GAR_LOCATION || secrets.GAR_LOCATION || vars.GCP_GAR_LOCATION || 'us-central1-docker.pkg.dev' }}
+      REGION: ${{ secrets.GCP_REGION || vars.GCP_REGION || 'us-central1' }}
       REPOSITORY: opennotebook
-      GCS_BUCKET: ${{ secrets.GCS_BUCKET || 'opennotebook-sources-gen-lang-client-0295924868' }}
+      GCS_BUCKET: ${{ secrets.GCS_BUCKET || vars.GCS_BUCKET }}
       WIF_PROVIDER: ${{ secrets.WIF_PROVIDER || secrets.WORKLOAD_IDENTITY_PROVIDER }}
-      WIF_SERVICE_ACCOUNT: ${{ secrets.WIF_SERVICE_ACCOUNT || secrets.GCP_SA_EMAIL || 'opennotebook-deployer@gen-lang-client-0295924868.iam.gserviceaccount.com' }}
+      WIF_SERVICE_ACCOUNT: ${{ secrets.WIF_SERVICE_ACCOUNT || secrets.GCP_SA_EMAIL }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
