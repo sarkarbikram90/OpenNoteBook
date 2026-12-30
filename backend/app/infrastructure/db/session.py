@@ -41,6 +41,7 @@ if "pooler.supabase.com" in settings.database_url or "supabase" in settings.data
 async_engine = create_async_engine(
     settings.database_url,
     echo=settings.debug,
+    hide_parameters=True,
     connect_args=connect_args,
     **pool_kwargs,
 )

@@ -1,0 +1,25 @@
+.git
+**/node_modules
+**/__pycache__
+**/.venv
+**/target
+**/dist
+**/*.log
+
+
+# Local configuration, cloud credentials and key material
+.env
+.env.*
+**/.env
+**/.env.*
+**/gha-creds-*.json
+**/application_default_credentials.json
+**/service-account*.json
+**/*.pem
+**/*.key
+**/*.p12
+**/*.pfx
+**/.aws
+**/.ssh
+**/.kube
+**/.npmrc
