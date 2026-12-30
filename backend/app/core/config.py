@@ -21,12 +21,13 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         case_sensitive=False,
         extra="ignore",
+        hide_input_in_errors=True,
     )
 
     # ── Application ──────────────────────────────
     app_name: str = "opennotebook"
     app_env: str = "development"
-    debug: bool = True
+    debug: bool = False
 
     # ── Database ─────────────────────────────────
     database_url: str = "postgresql+asyncpg://opennotebook:opennotebook@localhost:5432/opennotebook"
@@ -187,16 +188,22 @@ class Settings(BaseSettings):
         if self.storage_provider.lower() == "gcs" and not self.gcs_bucket.strip():
             raise ValueError("GCS_BUCKET must be configured when STORAGE_PROVIDER=gcs")
 
-        if self.app_env.lower() in ("production", "prod"):
+        self.app_env = self.app_env.strip().lower()
+        self.storage_provider = self.storage_provider.strip().lower()
+        if self.app_env in ("production", "prod"):
+            # Production must never enable database echo through a copied dev .env.
+            self.debug = False
             weak = {
                 "",
                 "change-me",
                 "change-me-to-a-random-64-char-string",
                 "change-me-to-a-random-64-char-string-for-prod-security-keys",
             }
-            if self.jwt_secret_key in weak or len(self.jwt_secret_key) < 32:
+            if self.jwt_secret_key.strip() in weak or len(self.jwt_secret_key.strip()) < 32:
                 raise ValueError("JWT_SECRET_KEY must be a strong, unique value in production")
-            if self.storage_provider.lower() in ("minio", "s3") and self.minio_secret_key in weak:
+            if self.storage_provider in ("minio", "s3") and (
+                self.minio_secret_key.strip() in weak | {"minioadmin"}
+            ):
                 raise ValueError("MINIO_SECRET_KEY must be set when using MinIO/S3 in production")
         return self
 

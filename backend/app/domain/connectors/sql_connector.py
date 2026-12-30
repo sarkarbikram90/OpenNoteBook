@@ -70,7 +70,7 @@ class SqlConnector(BaseConnector):
     def _engine(self) -> Any:
         from sqlalchemy import create_engine
 
-        return create_engine(self.dsn)
+        return create_engine(self.dsn, hide_parameters=True)
 
     @staticmethod
     def _parse_acl(value: Any) -> list[str]:

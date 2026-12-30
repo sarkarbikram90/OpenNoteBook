@@ -6,16 +6,8 @@ on:
       - main
   workflow_dispatch:
 
-env:
-  PROJECT_ID: ${{ secrets.GCP_PROJECT_ID || secrets.GCP_PROJECT || secrets.PROJECT_ID || 'gen-lang-client-0295924868' }}
-  GAR_LOCATION: ${{ secrets.GCP_GAR_LOCATION || secrets.GAR_LOCATION || 'us-central1-docker.pkg.dev' }}
-  REGION: ${{ secrets.GCP_REGION || 'asia-southeast1' }}
-  REPOSITORY: opennotebook
-  GCS_BUCKET: ${{ secrets.GCS_BUCKET || 'opennotebook-sources-gen-lang-client-0295924868' }}
-  WIF_PROVIDER: ${{ secrets.WIF_PROVIDER || secrets.WORKLOAD_IDENTITY_PROVIDER }}
-  WIF_SERVICE_ACCOUNT: ${{ secrets.WIF_SERVICE_ACCOUNT || secrets.GCP_SA_EMAIL || 'opennotebook-deployer@gen-lang-client-0295924868.iam.gserviceaccount.com' }}
-  GCP_SA_KEY: ${{ secrets.GCP_SA_KEY || secrets.GCP_CREDENTIALS || secrets.GOOGLE_CREDENTIALS || secrets.GCP_SERVICE_ACCOUNT_KEY }}
-  DATABASE_URL: ${{ secrets.DATABASE_URL }}
+permissions:
+  contents: read
 
 jobs:
   verify:
@@ -23,19 +15,21 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: Setup Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.12"
           cache: "pip"
 
       - name: Setup Rust Toolchain
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
 
       - name: Rust Cache
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: "backend/rust -> target"
 
@@ -53,13 +47,24 @@ jobs:
   deploy:
     name: Build, Push, and Deploy
     needs: verify
+    if: github.ref == 'refs/heads/main'
+    env:
+      PROJECT_ID: ${{ secrets.GCP_PROJECT_ID || secrets.GCP_PROJECT || secrets.PROJECT_ID || 'gen-lang-client-0295924868' }}
+      GAR_LOCATION: ${{ secrets.GCP_GAR_LOCATION || secrets.GAR_LOCATION || 'us-central1-docker.pkg.dev' }}
+      REGION: ${{ secrets.GCP_REGION || 'asia-southeast1' }}
+      REPOSITORY: opennotebook
+      GCS_BUCKET: ${{ secrets.GCS_BUCKET || 'opennotebook-sources-gen-lang-client-0295924868' }}
+      WIF_PROVIDER: ${{ secrets.WIF_PROVIDER || secrets.WORKLOAD_IDENTITY_PROVIDER }}
+      WIF_SERVICE_ACCOUNT: ${{ secrets.WIF_SERVICE_ACCOUNT || secrets.GCP_SA_EMAIL || 'opennotebook-deployer@gen-lang-client-0295924868.iam.gserviceaccount.com' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
       id-token: write
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: Free Disk Space on Runner
         run: |
@@ -74,6 +79,8 @@ jobs:
 
       - name: Validate GCP Authentication & Required Production Secrets
         env:
+          GCP_SA_KEY: ${{ secrets.GCP_SA_KEY || secrets.GCP_CREDENTIALS || secrets.GOOGLE_CREDENTIALS || secrets.GCP_SERVICE_ACCOUNT_KEY }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
           JWT_SECRET_KEY_CHECK: ${{ secrets.JWT_SECRET_KEY }}
         run: |
           if [ -z "$WIF_PROVIDER" ] && [ -z "$GCP_SA_KEY" ]; then
@@ -92,7 +99,7 @@ jobs:
       - name: Google Auth (Workload Identity Federation)
         id: auth-wif
         if: env.WIF_PROVIDER != ''
-        uses: google-github-actions/auth@v2
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2
         with:
           token_format: 'access_token'
           workload_identity_provider: ${{ env.WIF_PROVIDER }}
@@ -100,17 +107,17 @@ jobs:
 
       - name: Google Auth (Service Account Key)
         id: auth-key
-        if: env.WIF_PROVIDER == '' && env.GCP_SA_KEY != ''
-        uses: google-github-actions/auth@v2
+        if: env.WIF_PROVIDER == ''
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2
         with:
           token_format: 'access_token'
-          credentials_json: ${{ env.GCP_SA_KEY }}
+          credentials_json: ${{ secrets.GCP_SA_KEY || secrets.GCP_CREDENTIALS || secrets.GOOGLE_CREDENTIALS || secrets.GCP_SERVICE_ACCOUNT_KEY }}
 
       - name: Set up Cloud SDK
-        uses: google-github-actions/setup-gcloud@v2
+        uses: google-github-actions/setup-gcloud@e427ad8a34f8676edf47cf7d7925499adf3eb74f # v2
 
       - name: Login to Artifact Registry
-        uses: docker/login-action@v3
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
         with:
           registry: ${{ env.GAR_LOCATION }}
           username: oauth2accesstoken
@@ -154,9 +161,19 @@ jobs:
 
       - name: Run Alembic Database Migrations (Cloud Run Job)
         env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          STORAGE_PROVIDER: ${{ secrets.STORAGE_PROVIDER || 'gcs' }}
           JWT_SECRET_KEY: ${{ secrets.JWT_SECRET_KEY }}
         run: |
           API_IMAGE=${{ env.GAR_LOCATION }}/${{ env.PROJECT_ID }}/${{ env.REPOSITORY }}/api:${{ github.sha }}
+          umask 077
+          migration_env="$(mktemp "$RUNNER_TEMP/migration.XXXXXXXX")"
+          trap 'rm -f "$migration_env"' EXIT
+          python3 - <<'PYENV' > "$migration_env"
+          import json, os
+          keys = ("DATABASE_URL", "JWT_SECRET_KEY", "STORAGE_PROVIDER", "GCS_BUCKET")
+          print(json.dumps({"APP_ENV": "production", **{k: os.environ[k] for k in keys}}))
+          PYENV
           gcloud run jobs deploy opennotebook-migrate \
             --image="${API_IMAGE}" \
             --region="${{ env.REGION }}" \
@@ -167,7 +184,7 @@ jobs:
             --cpu="1" \
             --task-timeout="300s" \
             --max-retries="1" \
-            --set-env-vars="APP_ENV=production,DATABASE_URL=${DATABASE_URL},JWT_SECRET_KEY=${JWT_SECRET_KEY},STORAGE_PROVIDER=${{ secrets.STORAGE_PROVIDER || 'gcs' }},GCS_BUCKET=${{ env.GCS_BUCKET }}"
+            --env-vars-file="$migration_env"
           gcloud run jobs execute opennotebook-migrate \
             --region="${{ env.REGION }}" \
             --project="${{ env.PROJECT_ID }}" \
@@ -175,7 +192,7 @@ jobs:
 
       - name: Deploy Worker to Cloud Run
         id: deploy-worker
-        uses: google-github-actions/deploy-cloudrun@v2
+        uses: google-github-actions/deploy-cloudrun@251330ba9a8a34bfbc1622895f42e1d53fd14522 # v2
         with:
           service: opennotebook-worker
           image: ${{ env.GAR_LOCATION }}/${{ env.PROJECT_ID }}/${{ env.REPOSITORY }}/worker:${{ github.sha }}
@@ -215,7 +232,7 @@ jobs:
 
       - name: Deploy API to Cloud Run
         id: deploy-api
-        uses: google-github-actions/deploy-cloudrun@v2
+        uses: google-github-actions/deploy-cloudrun@251330ba9a8a34bfbc1622895f42e1d53fd14522 # v2
         with:
           service: opennotebook-api
           image: ${{ env.GAR_LOCATION }}/${{ env.PROJECT_ID }}/${{ env.REPOSITORY }}/api:${{ github.sha }}
@@ -256,7 +273,7 @@ jobs:
 
       - name: Deploy Frontend to Cloud Run
         id: deploy-frontend
-        uses: google-github-actions/deploy-cloudrun@v2
+        uses: google-github-actions/deploy-cloudrun@251330ba9a8a34bfbc1622895f42e1d53fd14522 # v2
         with:
           service: opennotebook-frontend
           image: ${{ env.GAR_LOCATION }}/${{ env.PROJECT_ID }}/${{ env.REPOSITORY }}/frontend:${{ github.sha }}
@@ -269,12 +286,3 @@ jobs:
             --min-instances=1
           env_vars: |
             BACKEND_URL=${{ steps.deploy-api.outputs.url }}
-
-      - name: Verify Cloud Run Deployments
-        run: |
-          echo "=========================================="
-          echo "Cloud Run Deployment Succeeded"
-          echo "API URL:      ${{ steps.deploy-api.outputs.url }}"
-          echo "Worker URL:   ${{ steps.deploy-worker.outputs.url }}"
-          echo "Frontend URL: ${{ steps.deploy-frontend.outputs.url }}"
-          echo "=========================================="

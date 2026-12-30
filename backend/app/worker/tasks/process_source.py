@@ -53,7 +53,7 @@ def _get_sync_session() -> Session:
         }
         if "sqlite" in sync_url:
             pool_kwargs = {}
-        _sync_engine = create_engine(sync_url, **pool_kwargs)
+        _sync_engine = create_engine(sync_url, hide_parameters=True, **pool_kwargs)
         _SyncSessionLocal = sessionmaker(bind=_sync_engine)
 
     return _SyncSessionLocal()
