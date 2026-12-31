@@ -155,8 +155,8 @@ Navigate to **GitHub Repository → Settings → Secrets and variables → Actio
 | Secret Name | Value Description |
 |---|---|
 | `WIF_PROVIDER` | Full resource name output from step 4.1 (e.g. `projects/123.../locations/global/workloadIdentityPools/github-pool/providers/github-provider`) |
-| `WIF_SERVICE_ACCOUNT` | `opennotebook-deployer@founders-club-507318.iam.gserviceaccount.com` |
-| `GCP_PROJECT_ID` | (Optional, defaults to `founders-club-507318`) |
+| `WIF_SERVICE_ACCOUNT` | `opennotebook-deployer@<YOUR_GCP_PROJECT_ID>.iam.gserviceaccount.com` |
+| `GCP_PROJECT_ID` | Your Google Cloud project ID (e.g. `my-opennotebook-prod`) |
 | `GCP_REGION` | (Optional, defaults to `us-central1`) |
 | `JWT_SECRET_KEY` | 64-character secret key for signing auth tokens |
 | `DATABASE_URL` | PostgreSQL connection string |
